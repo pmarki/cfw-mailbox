@@ -9,6 +9,11 @@
 	"main": "./workers/app.ts",
 	"observability": { "enabled": true },
 	"upload_source_maps": true,
+	// The webmail's hostname. Mail for @markiewicz.xyz is received via Email Routing, independently.
+	"routes": [{ "pattern": "poczta.markiewicz.xyz", "custom_domain": true }],
+	// Only the custom domain, behind one Access application: no workers.dev or preview URLs.
+	"workers_dev": false,
+	"preview_urls": false,
 
 	"vars": {
 		// "access" (production) or "dev" (local only). `pnpm dev` switches to "dev" automatically.

@@ -11,6 +11,7 @@ import type {
 	SendResult,
 } from "../../shared/api";
 import { apiFetch, ApiRequestError, apiUrl, queryKeys } from "./api";
+import { API_REDIRECT, handleExpiredSession, isSessionExpired, setUnsavedWorkCheck } from "./session";
 import { initialBody, prefixSubject, quoteBlock, quoteDate, replyRecipients, textToHtml } from "./compose";
 
 /** What a new compose window starts with. */
@@ -69,6 +70,9 @@ export const useComposeStore = create<ComposeState>((set) => ({
 	close: (key) => set((s) => ({ windows: s.windows.filter((w) => w.key !== key) })),
 }));
 
+// An open compose window may hold text that isn't saved yet: never reload under it.
+setUnsavedWorkCheck(() => useComposeStore.getState().windows.length > 0);
+
 // ---- Server calls ------------------------------------------------------------
 
 export const settingsKey = (mailboxId: string) => [...queryKeys.mailbox(mailboxId), "settings"] as const;
@@ -101,7 +105,9 @@ export const draftsApi = {
 			method: "POST",
 			headers: { "content-type": file.type || "application/octet-stream" },
 			body: file,
+			redirect: API_REDIRECT,
 		});
+		if (isSessionExpired(res)) throw new ApiRequestError(401, handleExpiredSession());
 		if (!res.ok) {
 			const body = (await res.json().catch(() => null)) as { error?: string } | null;
 			throw new ApiRequestError(res.status, body?.error ?? res.statusText);

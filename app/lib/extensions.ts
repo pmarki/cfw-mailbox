@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "../../shared/api";
 import type { AiModelOption, AiSettings, AiSettingsUpdate, ExtensionInfo } from "../../shared/extensions";
 import { ApiRequestError, apiFetch, apiUrl } from "./api";
+import { API_REDIRECT, handleExpiredSession, isSessionExpired } from "./session";
 
 export const extensionKeys = {
 	all: ["extensions"] as const,
@@ -54,7 +55,9 @@ export async function streamAiText(path: string, body: unknown, onText: (soFar: 
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(body),
 		signal,
+		redirect: API_REDIRECT,
 	});
+	if (isSessionExpired(res)) throw new ApiRequestError(401, handleExpiredSession());
 	if (!res.ok) {
 		const err = (await res.json().catch(() => null)) as ApiError | null;
 		throw new ApiRequestError(res.status, err?.error ?? res.statusText);

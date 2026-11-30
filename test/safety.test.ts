@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { importApi } from "../workers/api/import";
 import { handleInboundWithFallback, type ForwardableInbound } from "../workers/email/inbound";
 import { tokensMatch } from "../workers/lib/crypto";
+import { createWorker } from "../workers/index";
 import { getMailbox } from "../workers/mailbox/MailboxDO";
+import { getRegistry } from "../workers/registry/RegistryDO";
+// Same as TEST_ADMIN in vitest.config.ts (which can't be imported into the Workers runtime).
+const TEST_ADMIN = "admin@example.test";
 import { eml, inbound, makeMailbox } from "./helpers";
 
 const TOKEN = "a".repeat(16) + crypto.randomUUID().replace(/-/g, "");
@@ -129,5 +133,29 @@ describe("inbound fallback forward", () => {
 		const { forwardable, forwarded } = failingMessage(mb.address);
 		await handleInboundWithFallback(forwardable, { ...env, FALLBACK_FORWARD_TO: "backup@else.test" } as Env);
 		expect(forwarded).toHaveLength(0);
+	});
+});
+
+describe("people without access", () => {
+	const worker = createWorker(() => new Response("the app", { status: 200 }));
+	const page = (email: string) =>
+		worker.fetch(new Request("http://localhost/inbox") as Parameters<typeof worker.fetch>[0], { ...env, DEV_USER_EMAIL: email } as Env, createExecutionContext());
+
+	it("get a bare 404 page when they're signed in but may open nothing", async () => {
+		const res = await page("stranger@else.test");
+		expect(res.status).toBe(404);
+		const html = await res.text();
+		expect(html).toContain("<h1>404</h1>");
+		expect(html).toContain("Not found");
+		expect(html).not.toContain("<script");
+	});
+
+	it("doesn't affect admins or mailbox members", async () => {
+		expect(await (await page(TEST_ADMIN)).text()).toBe("the app");
+		const mb = await makeMailbox();
+		const member = `member-${crypto.randomUUID().slice(0, 8)}@else.test`;
+		const added = await getRegistry(env).setMember(mb.id, member, "viewer");
+		expect(added.ok).toBe(true);
+		expect(await (await page(member)).text()).toBe("the app");
 	});
 });

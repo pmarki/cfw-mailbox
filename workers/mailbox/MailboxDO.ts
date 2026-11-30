@@ -397,7 +397,11 @@ export class MailboxDO extends DurableObject<Env> {
 			this.recomputeThread(threadId);
 			return { status: "stored", threadId };
 		});
-		if (result.status === "stored") this.broadcast({ type: "threads.changed", threadIds: [result.threadId] });
+		if (result.status === "stored") {
+			// Imported Trash/Spam needs the alarm that empties them in 30 days.
+			await this.scheduleAlarm();
+			this.broadcast({ type: "threads.changed", threadIds: [result.threadId] });
+		}
 		return result;
 	}
 
@@ -513,11 +517,14 @@ export class MailboxDO extends DurableObject<Env> {
 		);
 		const refs = [...new Set([input.inReplyTo, ...input.references].filter((x): x is string => !!x))];
 		for (const ref of refs) this.sql.exec("INSERT OR IGNORE INTO message_refs (ref, message_id) VALUES (?, ?)", ref, input.id);
+		const labelAddedAt = Date.now();
 		for (const labelId of input.labelIds) {
 			this.sql.exec(
 				"INSERT OR IGNORE INTO message_labels (message_id, label_id, added_at) SELECT ?, id, ? FROM labels WHERE id = ?",
 				input.id,
-				input.receivedAt,
+				// When the label was applied here, not when the mail first arrived: imported Trash/Spam
+				// keeps its full 30 days instead of being purged on the next alarm.
+				labelAddedAt,
 				labelId,
 			);
 		}

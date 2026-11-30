@@ -64,3 +64,21 @@ export async function openSecret(env: Pick<Env, "ENCRYPTION_KEY">, sealed: strin
 		return null;
 	}
 }
+
+/**
+ * Compares a supplied secret token with the expected one in constant time. Both are hashed
+ * first, so neither the contents nor the length of the expected token leak through timing.
+ */
+export async function tokensMatch(provided: string, expected: string): Promise<boolean> {
+	if (!expected) return false;
+	const encoder = new TextEncoder();
+	const [a, b] = await Promise.all([
+		crypto.subtle.digest("SHA-256", encoder.encode(provided)),
+		crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+	]);
+	const x = new Uint8Array(a);
+	const y = new Uint8Array(b);
+	let diff = 0;
+	for (let i = 0; i < x.length; i++) diff |= x[i]! ^ y[i]!;
+	return diff === 0;
+}

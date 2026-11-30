@@ -3,6 +3,7 @@ import type { EmailAddress } from "../../shared/api";
 import { domainOf, isValidAddress, normalizeAddress } from "../../shared/address";
 import { buildMime } from "../email/mime";
 import { htmlToText } from "../email/parse";
+import { tokensMatch } from "../lib/crypto";
 import { HttpError } from "../lib/http";
 import { getMailbox, type ImportInput } from "../mailbox/MailboxDO";
 import { INLINE_HTML_LIMIT, messageKeys, TEXT_LIMIT } from "../mailbox/keys";
@@ -68,10 +69,22 @@ function decodeBase64(value: string): Uint8Array {
 
 export const importApi = new Hono<{ Bindings: Env }>().basePath("/internal/import");
 
+/**
+ * The token can create mailboxes and write unauthenticated mail into any of them, so it must
+ * be long and random (e.g. `openssl rand -hex 32`). A shorter one disables the endpoint.
+ */
+export const MIN_IMPORT_TOKEN_LENGTH = 32;
+
 importApi.use("*", async (c, next) => {
-	const expected = c.env.IMPORT_TOKEN;
+	const expected = c.env.IMPORT_TOKEN ?? "";
+	// Unset: the endpoint doesn't exist. Delete the secret once a migration is done.
+	if (!expected) throw new HttpError(404, "Not found");
+	if (expected.length < MIN_IMPORT_TOKEN_LENGTH) {
+		console.error(`IMPORT_TOKEN is shorter than ${MIN_IMPORT_TOKEN_LENGTH} characters; the import endpoint is disabled`);
+		throw new HttpError(404, "Not found");
+	}
 	const supplied = c.req.header("X-Import-Token") ?? "";
-	if (!expected || supplied !== expected) throw new HttpError(403, "Forbidden");
+	if (!(await tokensMatch(supplied, expected))) throw new HttpError(403, "Forbidden");
 	await next();
 });
 

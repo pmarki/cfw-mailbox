@@ -12,6 +12,13 @@ interface CfwMailboxSecrets {
 	MCP_TOKEN: string;
 	/** Optional email the MCP token acts as. Defaults to the first admin. */
 	MCP_USER_EMAIL: string;
+	/** Optional; enables /internal/import when at least 32 characters. Unset after migrating. */
+	IMPORT_TOKEN: string;
+	/**
+	 * Optional backup address (verified as an Email Routing destination). Incoming mail that
+	 * can't be stored is forwarded there instead of failing delivery.
+	 */
+	FALLBACK_FORWARD_TO: string;
 	/** Optional URL for plus-addressed replies. Unset: no webhook is sent. */
 	REPLY_WEBHOOK_URL: string;
 	/** Optional bearer token sent with each reply-webhook request. */

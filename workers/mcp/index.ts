@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { EmailAddress, Mailbox, ThreadDetail, ThreadSummary } from "../../shared/api";
 import { isValidAddress, normalizeAddress } from "../../shared/address";
 import { adminEmails, authenticate, type Identity } from "../auth/access";
+import { tokensMatch } from "../lib/crypto";
 import { HttpError } from "../lib/http";
 import { getMailbox } from "../mailbox/MailboxDO";
 import { getRegistry } from "../registry/RegistryDO";
@@ -420,21 +421,11 @@ function buildServer(env: Env, identity: Identity): McpServer {
 	return server;
 }
 
-/** Constant-time-enough comparison for two short tokens of equal length. */
-async function tokenMatches(provided: string, expected: string): Promise<boolean> {
-	const a = new TextEncoder().encode(provided);
-	const b = new TextEncoder().encode(expected);
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
-	return diff === 0;
-}
-
 async function identityFor(request: Request, env: Env): Promise<Identity> {
 	const expected = env.MCP_TOKEN;
 	const header = request.headers.get("authorization") ?? "";
 	if (expected && header.toLowerCase().startsWith("bearer ")) {
-		if (await tokenMatches(header.slice(7).trim(), expected)) {
+		if (await tokensMatch(header.slice(7).trim(), expected)) {
 			const email = env.MCP_USER_EMAIL || [...adminEmails(env)][0];
 			if (!email) throw new HttpError(500, "Set MCP_USER_EMAIL (or ADMIN_EMAILS) to say who the MCP token acts as");
 			const normalized = normalizeAddress(email);

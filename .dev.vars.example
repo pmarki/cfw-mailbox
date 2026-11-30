@@ -16,8 +16,16 @@ ADMIN_EMAILS=
 # (users are asked to enter them again).
 ENCRYPTION_KEY=
 
-# Internal migration endpoint (see workers/api/import.ts). Not used in normal local development.
-IMPORT_TOKEN=local-development-only
+# Optional one-off migration endpoint from agentic-inbox (see workers/api/import.ts). Leave
+# unset to disable it. When used, it must be at least 32 random characters
+# (`openssl rand -hex 32`): it can create mailboxes and write mail into any of them.
+# Delete the secret once the migration is done.
+IMPORT_TOKEN=
+
+# Optional safety net: when an incoming message can't be stored (R2 or Durable Object
+# error), forward it to this address instead of failing delivery. The address must be a
+# verified destination address in Email Routing.
+FALLBACK_FORWARD_TO=
 
 # Optional: POST plus-addressed replies (user+tag@domain) as JSON to this URL. Leave unset to
 # skip the webhook; tagged mail is still filed under the base mailbox.

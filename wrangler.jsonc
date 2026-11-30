@@ -19,11 +19,11 @@
 	//   ACCESS_AUD          the Application Audience (AUD) tag of the Access application
 	//   ADMIN_EMAILS        comma-separated emails allowed to manage domains, mailboxes and members
 	//   ENCRYPTION_KEY      any long random string; encrypts users' AI provider keys
-	//   IMPORT_TOKEN        shared secret for the one-off agentic-inbox import endpoints
 	// Optional: REPLY_WEBHOOK_URL and REPLY_WEBHOOK_SECRET (see .dev.vars.example) forward
 	// plus-addressed replies to your own service. MCP_TOKEN (with MCP_USER_EMAIL) enables
-	// the /mcp endpoint for command-line AI clients (see docs/mcp.md).
-	"secrets": { "required": ["IMPORT_TOKEN"] },
+	// the /mcp endpoint for command-line AI clients (see docs/mcp.md). IMPORT_TOKEN (32+ random
+	// characters) enables the one-off agentic-inbox import endpoint; delete it after migrating.
+	// FALLBACK_FORWARD_TO forwards incoming mail that couldn't be stored to a backup address.
 
 	// Per-location request budgets (approximate; see docs/deploying.md "Limits").
 	"ratelimits": [

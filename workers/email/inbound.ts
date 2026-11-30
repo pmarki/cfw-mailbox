@@ -139,6 +139,34 @@ export async function handleInbound(message: InboundMessage, env: Env, ctx?: Pic
 	}
 }
 
+/** What the fallback needs on top of InboundMessage. */
+export type ForwardableInbound = InboundMessage & Pick<ForwardableEmailMessage, "forward">;
+
+/**
+ * handleInbound with a safety net: if the message can't be stored (an R2 or Durable Object
+ * error), forward it to FALLBACK_FORWARD_TO so it isn't lost. Without a fallback address, or if
+ * forwarding fails too, the error propagates as before.
+ */
+export async function handleInboundWithFallback(
+	message: ForwardableInbound,
+	env: Env,
+	ctx?: Pick<ExecutionContext, "waitUntil">,
+): Promise<void> {
+	try {
+		await handleInbound(message, env, ctx);
+	} catch (err) {
+		const backup = (env.FALLBACK_FORWARD_TO ?? "").trim();
+		if (!backup) throw err;
+		console.error("Storing inbound mail failed; forwarding to the fallback address", { to: message.to, err: String(err) });
+		try {
+			await message.forward(backup, new Headers({ "X-Cfw-Mailbox-Fallback": "store-failed" }));
+		} catch (forwardErr) {
+			console.error("Fallback forward failed too", String(forwardErr));
+			throw err;
+		}
+	}
+}
+
 /** Fallback when MIME parsing fails: keep the message, readable via "Show original". */
 function unparseable(message: InboundMessage): ParsedMessage {
 	return {

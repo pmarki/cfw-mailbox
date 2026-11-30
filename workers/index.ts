@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { importApi } from "./api/import";
-import { handleInbound } from "./email/inbound";
+import { handleInboundWithFallback } from "./email/inbound";
 import { withSecurityHeaders } from "./lib/security-headers";
 import { handleMcp } from "./mcp";
 
@@ -28,7 +28,7 @@ export function createWorker(fallback: Fallback) {
 			return withSecurityHeaders(request, response);
 		},
 		async email(message, env, ctx) {
-			await handleInbound(message, env, ctx);
+			await handleInboundWithFallback(message, env, ctx);
 		},
 	} satisfies ExportedHandler<Env>;
 }

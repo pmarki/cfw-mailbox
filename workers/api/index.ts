@@ -286,7 +286,8 @@ admin.post("/mailboxes", async (c) => {
 	return c.json(unwrap(await getRegistry(c.env).createMailbox(body)), 201);
 });
 admin.delete("/mailboxes/:id", async (c) => {
-	// Removes the mailbox from the directory. Stored mail is purged by a later cleanup job.
+	// Removes the mailbox from the directory only. Its Durable Object and R2 files are kept (nothing
+	// purges them yet), so the mail isn't destroyed but can no longer be opened from the app.
 	unwrap(await getRegistry(c.env).deleteMailbox(c.req.param("id")));
 	await getMailbox(c.env, c.req.param("id")).revokeSockets();
 	return c.body(null, 204);

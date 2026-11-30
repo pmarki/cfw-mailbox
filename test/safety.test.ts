@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { createExecutionContext, runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { importApi } from "../workers/api/import";
-import { handleInboundWithFallback, type ForwardableInbound } from "../workers/email/inbound";
+import { handleInboundWithFallback, parseCatchAll, type ForwardableInbound } from "../workers/email/inbound";
 import { tokensMatch } from "../workers/lib/crypto";
 import { createWorker } from "../workers/index";
 import { getMailbox } from "../workers/mailbox/MailboxDO";
@@ -157,5 +157,61 @@ describe("people without access", () => {
 		const added = await getRegistry(env).setMember(mb.id, member, "viewer");
 		expect(added.ok).toBe(true);
 		expect(await (await page(member)).text()).toBe("the app");
+	});
+});
+
+describe("catch-all mailbox", () => {
+	it("parses CATCH_ALL_MAILBOXES and ignores malformed entries", () => {
+		const map = parseCatchAll(" Example.COM = All@Example.com , broken, x.org=not-an-address, other.org=inbox@other.org");
+		expect([...map]).toEqual([
+			["example.com", "all@example.com"],
+			["other.org", "inbox@other.org"],
+		]);
+		expect(parseCatchAll(undefined).size).toBe(0);
+	});
+
+	async function setup() {
+		const registry = getRegistry(env);
+		const domain = `c${crypto.randomUUID().slice(0, 8)}.test`;
+		await registry.addDomain(domain);
+		const own = await registry.createMailbox({ address: `me@${domain}`, displayName: "Me" });
+		const all = await registry.createMailbox({ address: `all@${domain}`, displayName: "All" });
+		if (!own.ok || !all.ok) throw new Error("setup failed");
+		const catchEnv = { ...env, CATCH_ALL_MAILBOXES: `${domain}=all@${domain}` } as Env;
+		const deliver = async (to: string, e: Env = catchEnv) => {
+			const { message, rejected } = inbound(eml({ to, subject: `For ${to}`, messageId: `${crypto.randomUUID()}@x.test` }), to);
+			await handleInboundWithFallback({ ...message, forward: async () => ({}) as EmailSendResult }, e);
+			return rejected;
+		};
+		const subjects = async (mailboxId: string) =>
+			(await getMailbox(env, mailboxId).listThreads({ labelId: "INBOX", limit: 50 })).threads.map((t) => t.subject);
+		return { domain, own: own.value, all: all.value, deliver, subjects };
+	}
+
+	it("files mail for unknown addresses in the catch-all mailbox", async () => {
+		const { domain, own, all, deliver, subjects } = await setup();
+		expect(await deliver(`shop@${domain}`)).toEqual([]);
+		expect(await deliver(`random+tag@${domain}`)).toEqual([]);
+		expect(await subjects(all.id)).toEqual(expect.arrayContaining([`For shop@${domain}`, `For random+tag@${domain}`]));
+		expect(await subjects(own.id)).toEqual([]);
+	});
+
+	it("leaves mail for addresses with their own mailbox alone", async () => {
+		const { domain, own, all, deliver, subjects } = await setup();
+		expect(await deliver(`me@${domain}`)).toEqual([]);
+		expect(await subjects(own.id)).toEqual([`For me@${domain}`]);
+		expect(await subjects(all.id)).toEqual([]);
+	});
+
+	it("still rejects unknown addresses without a catch-all", async () => {
+		const { domain, deliver } = await setup();
+		expect(await deliver(`shop@${domain}`, { ...env, CATCH_ALL_MAILBOXES: "" } as Env)).toEqual(["Unknown recipient"]);
+		expect(await deliver("someone@unconfigured.test")).toEqual(["Unknown recipient"]);
+	});
+
+	it("rejects when the configured catch-all mailbox doesn't exist", async () => {
+		const { domain, deliver } = await setup();
+		const e = { ...env, CATCH_ALL_MAILBOXES: `${domain}=missing@${domain}` } as Env;
+		expect(await deliver(`shop@${domain}`, e)).toEqual(["Unknown recipient"]);
 	});
 });

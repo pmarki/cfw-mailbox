@@ -19,6 +19,11 @@ interface CfwMailboxSecrets {
 	 * can't be stored is forwarded there instead of failing delivery.
 	 */
 	FALLBACK_FORWARD_TO: string;
+	/**
+	 * Optional: "domain=mailbox@domain" pairs, comma-separated. Mail to an address on that
+	 * domain with no mailbox of its own goes to that mailbox instead of being rejected.
+	 */
+	CATCH_ALL_MAILBOXES: string;
 	/** Optional URL for plus-addressed replies. Unset: no webhook is sent. */
 	REPLY_WEBHOOK_URL: string;
 	/** Optional bearer token sent with each reply-webhook request. */

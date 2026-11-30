@@ -1,4 +1,4 @@
-import { normalizeAddress } from "../../shared/address";
+import { domainOf, isValidAddress, normalizeAddress, normalizeDomain } from "../../shared/address";
 import { INLINE_HTML_LIMIT, messageKeys, TEXT_LIMIT } from "../mailbox/keys";
 import { getMailbox, type IngestInput } from "../mailbox/MailboxDO";
 import { SystemLabel } from "../mailbox/schema";
@@ -14,6 +14,26 @@ export { INLINE_HTML_LIMIT, messageKeys };
 export const MAX_INBOUND_BYTES = 25 * 1024 * 1024;
 /** A Date header further in the future than this is treated as bogus. */
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Parses CATCH_ALL_MAILBOXES, e.g. "example.com=all@example.com, other.org=inbox@other.org":
+ * per domain, the mailbox that receives mail for addresses that have no mailbox of their own.
+ * Malformed entries are ignored.
+ */
+export function parseCatchAll(value: string | undefined): Map<string, string> {
+	const map = new Map<string, string>();
+	for (const entry of (value ?? "").split(",")) {
+		const [domain, address] = entry.split("=").map((s) => s?.trim() ?? "");
+		if (!domain || !address || !isValidAddress(address)) continue;
+		map.set(normalizeDomain(domain), normalizeAddress(address));
+	}
+	return map;
+}
+
+/** The catch-all mailbox address for this recipient's domain, if any. */
+export function catchAllFor(env: Pick<Env, "CATCH_ALL_MAILBOXES">, address: string): string | null {
+	return parseCatchAll(env.CATCH_ALL_MAILBOXES).get(domainOf(address)) ?? null;
+}
 
 /** The parts of Email Routing's message object we use, so tests can pass a fake one. */
 export type InboundMessage = Pick<ForwardableEmailMessage, "from" | "to" | "raw" | "rawSize" | "setReject">;
@@ -31,7 +51,13 @@ export async function handleInbound(message: InboundMessage, env: Env, ctx?: Pic
 	}
 
 	const recipient = splitSubaddress(message.to);
-	const mailboxEntry = await getRegistry(env).resolveAddress(recipient.address);
+	const registry = getRegistry(env);
+	let mailboxEntry = await registry.resolveAddress(recipient.address);
+	if (!mailboxEntry) {
+		// No mailbox of its own: the domain's catch-all mailbox takes it, if one is configured.
+		const catchAll = catchAllFor(env, recipient.address);
+		if (catchAll) mailboxEntry = await registry.resolveAddress(catchAll);
+	}
 	if (!mailboxEntry) {
 		message.setReject("Unknown recipient");
 		return;

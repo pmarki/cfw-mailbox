@@ -27,6 +27,12 @@ IMPORT_TOKEN=
 # verified destination address in Email Routing.
 FALLBACK_FORWARD_TO=
 
+# Optional catch-all mailboxes, per domain: mail to an address with no mailbox of its own goes
+# to the given mailbox instead of being rejected. Comma-separated, e.g.
+#   CATCH_ALL_MAILBOXES=example.com=all@example.com,other.org=inbox@other.org
+# The mailbox must exist (create it in /admin). Expect more spam: guessed addresses get in.
+CATCH_ALL_MAILBOXES=
+
 # Optional: POST plus-addressed replies (user+tag@domain) as JSON to this URL. Leave unset to
 # skip the webhook; tagged mail is still filed under the base mailbox.
 REPLY_WEBHOOK_URL=
